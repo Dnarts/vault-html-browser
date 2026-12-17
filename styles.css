@@ -144,12 +144,12 @@
   .vhb-preview-bar bdi { flex: 1; }
 }
 
-.vhb-view.vhb-mobile { display:flex; flex-direction:column; height:100%; width:100%; overflow:hidden; padding:0!important; }
+body .view-content.vhb-view.vhb-mobile { display:flex; flex-direction:column; height:100%; width:100%; overflow:hidden; padding:0; }
 .vhb-view.vhb-mobile .vhb-page { display:block; width:100%; flex:1 1 0%; height:0; min-height:0; max-width:100%; padding:0; border:none; }
 .vhb-mobile .vhb-bar { gap:2px; padding:2px 6px; min-width:0; }
 .vhb-mobile .vhb-bar button { min-width:38px; min-height:40px; padding:4px; margin:0; touch-action:manipulation; }
 .vhb-mobile .vhb-bar .vhb-js { padding:4px 8px; }
-.vhb-mobile .vhb-message[hidden] { display:none!important; }
+.vhb-view.vhb-mobile .vhb-message[hidden] { display:none; }
 .is-mobile .modal.vhb-preview { max-width:100%; margin:0; }
 .is-mobile .vhb-preview .vhb-controls button { min-height:40px; padding-inline:6px; }
 .is-mobile .vhb-stage img { touch-action:none; }

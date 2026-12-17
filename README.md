@@ -21,3 +21,11 @@ Open and read local `.html` / `.htm` files stored inside your vault with text hi
 1. Download `main.js`, `manifest.json`, and `styles.css` from the latest GitHub Release.
 2. Place them into `<Vault>/.obsidian/plugins/vault-html-browser/`.
 3. Reload Obsidian and enable **Vault HTML Browser** in **Settings → Community plugins**.
+
+## Desktop file access
+
+On desktop, the viewer writes its bundled helper modules to the plugin directory for the isolated Electron viewer. It also resolves vault paths, reads local resources, stores annotations and progress, and creates temporary PNGs for drag and drop. Keep this directory writable. Mobile uses a sandboxed frame with a fixed, hash-checked viewer script.
+
+## Build
+
+Run `npm run build` with Node.js 22 or later to generate `main.js` from `src/`. No dependencies are required. Check the output with `git diff --exit-code -- main.js`. The stylesheet ships unchanged.
