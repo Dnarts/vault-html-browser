@@ -1,5 +1,7 @@
 'use strict';
 
+/* DEVICE_STATE */
+
 const {
   Plugin,
   FileView,
@@ -391,6 +393,14 @@ class BrowserView extends FileView {
     )
       .then((pos) => {
         if (pos && typeof pos.y === 'number' && this.file?.path === filePath) {
+          // A restored position uses different pixel coordinates on each screen.
+          // Never treat a stationary background tab as another reading event.
+          const old = this.observedScroll;
+          this.observedScroll = { filePath, ...pos };
+          if (old?.filePath === filePath && old.y === pos.y && old.vw === pos.vw) return;
+          if (!this.containerEl.offsetWidth) return;
+          const saved = this.plugin.scrollPositions[filePath];
+          if (saved && saved.vw !== pos.vw && Math.abs(saved.ratio - pos.ratio) < 0.0001) return;
           this.plugin.saveScrollPosition(filePath, pos);
         }
       })
@@ -629,9 +639,10 @@ class VaultBrowser extends Plugin {
     this.views = new Set();
     this.alive = true;
     this.progress = new ProgressHistory(this);
-    this.scrollPositions = {};
+    this.positions = new DeviceState(this, 'scrollPositions');
+    this.scrollPositions = this.positions.files;
     this.scrollSaveTimer = 0;
-    await this.loadScrollPositions();
+    await this.positions.sync(true);
     if (mobile) return setupMobile(this);
     this.root = this.app.vault.adapter.getBasePath?.();
     if (!this.root || process.platform !== 'darwin' || !remote?.require || !this.manifest.dir) {
@@ -788,24 +799,7 @@ class VaultBrowser extends Plugin {
     done();
   }
   async loadScrollPositions() {
-    try {
-      const data = await this.loadData();
-      const incoming = data && typeof data.scrollPositions === 'object' ? data.scrollPositions : null;
-      if (incoming) {
-        for (const [k, v] of Object.entries(incoming)) {
-          if (!v || typeof v.y !== 'number' || !Number.isFinite(v.y)) continue;
-          const prev = this.scrollPositions[k];
-          if (!prev || (v.at || 0) >= (prev.at || 0)) {
-            this.scrollPositions[k] = {
-              y: Math.max(0, Math.round(v.y)),
-              ratio: typeof v.ratio === 'number' && Number.isFinite(v.ratio) ? Math.min(1, Math.max(0, v.ratio)) : 0,
-              vw: typeof v.vw === 'number' && Number.isFinite(v.vw) ? Math.round(v.vw) : 0,
-              at: typeof v.at === 'number' ? v.at : 0,
-            };
-          }
-        }
-      }
-    } catch {}
+    await this.positions.sync();
     return this.scrollPositions;
   }
   async getScrollPosition(filePath) {
@@ -820,32 +814,14 @@ class VaultBrowser extends Plugin {
     const vw = typeof pos.vw === 'number' && Number.isFinite(pos.vw) ? Math.round(pos.vw) : 0;
     const prev = this.scrollPositions[filePath];
     if (prev && Math.abs(prev.y - y) < 8 && Math.abs((prev.ratio || 0) - ratio) < 0.005) return;
-    this.scrollPositions[filePath] = { y, ratio, vw, at: Date.now() };
+    this.positions.edit('f:' + filePath, { y, ratio, vw });
     clearTimeout(this.scrollSaveTimer);
     this.scrollSaveTimer = setTimeout(() => this.flushScrollPositions(), 400);
   }
   async flushScrollPositions() {
     clearTimeout(this.scrollSaveTimer);
     this.scrollSaveTimer = 0;
-    try {
-      const existing = (await this.loadData()) || {};
-      const disk = existing && typeof existing.scrollPositions === 'object' ? existing.scrollPositions : {};
-      const merged = { ...disk };
-      for (const [k, v] of Object.entries(this.scrollPositions)) {
-        const prev = merged[k];
-        if (!prev || (v.at || 0) >= (prev.at || 0)) merged[k] = v;
-      }
-      const entries = Object.entries(merged);
-      if (entries.length > 300) {
-        entries.sort((a, b) => (b[1]?.at || 0) - (a[1]?.at || 0));
-        const trimmed = Object.fromEntries(entries.slice(0, 300));
-        this.scrollPositions = { ...trimmed };
-        await this.saveData({ ...existing, scrollPositions: trimmed });
-      } else {
-        this.scrollPositions = { ...merged };
-        await this.saveData({ ...existing, scrollPositions: merged });
-      }
-    } catch {}
+    await this.positions.sync(true);
   }
   onunload() {
     this.alive = false;

@@ -15,6 +15,7 @@ jobs:
           persist-credentials: false
       - run: |
           npm ci --ignore-scripts
+          npm test
           npm run build
           node --check main.js
           git diff --exit-code -- main.js

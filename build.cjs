@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const read = name => fs.readFileSync('src/' + name, 'utf8');
-let source = read('plugin.js');
+let source = read('plugin.js').replace('/* DEVICE_STATE */', () => read('device.js'));
 const frame = read('frame.js');
 if (/<\/script/i.test(frame)) throw Error('Unsafe inline frame source');
 const hash = require('node:crypto').createHash('sha256').update(frame).digest('base64');
