@@ -8,11 +8,17 @@ Open and read local `.html` / `.htm` files stored inside your vault with text hi
 - **Annotations**: highlight text, strike through, and attach persistent comments stored in the plugin's `highlights/` directory.
 - **Reading position sync**: saves scroll position and viewport ratio per file in per-device state files so you can continue reading from the same spot across devices.
 - **Image preview & drag-and-drop**: inspect embedded local images and drag PNGs from HTML pages into Markdown notes (Desktop).
-- **Security**: strict Content Security Policy and opt-in JavaScript execution per vault.
+- **Security**: strict Content Security Policy and vault-wide JavaScript permission on desktop and per-version approval for changed pages on mobile.
+
+## Allow JavaScript on mobile
+
+Open a changed page and tap **JS off**. Check the file path and choose **Trust this version** only if you trust the contents. Cancel leaves the page readable with annotations. A local approval allows inline scripts and the existing integrity-checked libraries. It does not authorize new external libraries. Scripts can interact with the page and lesson state.
+
+The viewer checks the file path and SHA-256 on each load. After an edit, reload the page to review the new version. Moving a page or opening it on another device also requires new approval. Tap **JS on** to revoke your approval. Built-in verified pages keep their existing on/off switch. Approvals are stored in local Obsidian storage, outside the synced vault.
 
 ## Installation
 
-### From Community Plugins (once published)
+### From Community Plugins
 1. Open **Settings → Community plugins → Browse**.
 2. Search for **Vault HTML Browser**.
 3. Click **Install**, then **Enable**.

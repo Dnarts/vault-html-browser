@@ -1123,8 +1123,12 @@ function injectCode(node,code,nonce){
 }
 async function assemble(plugin,file,tail,token,scripts,alive){
   const path=cleanPage(file.path),url=makeURL(virtualOrigin,path,tail);
-  const raw=normalized(await plugin.app.vault.read(file));
-  const verified=Object.hasOwn(signedCourse,path)&&await hashString(raw)===signedCourse[path];
+  const original=await plugin.app.vault.read(file);
+  const raw=normalized(original);
+  const digest=await hashString(original);
+  const builtIn=Object.hasOwn(signedCourse,path)&&(raw===original?digest:await hashString(raw))===signedCourse[path];
+  const trustKey='vhb-mobile-js-v1-'+await hashString(path);
+  const verified=builtIn||plugin.app.loadLocalStorage?.(trustKey)===digest;
   const active=verified&&scripts;
   const nonce=newNonce(),read=plugin.app.vault.adapter;
   // Inert document. Never insert untrusted markup in the Obsidian window.
@@ -1185,7 +1189,8 @@ async function assemble(plugin,file,tail,token,scripts,alive){
     if(!active){el.remove();continue}
     const src=el.getAttribute('src');
     if(src){
-      const p=localFrom(url,src);
+      let p;
+      try { p=localFrom(url,src); } catch { el.remove(); continue; }
       if(!Object.hasOwn(signedCourse,p)||!p.endsWith('.js')){el.remove();continue}
       executable.push({el,p});
       if(el.defer)defer.push(el);
@@ -1233,7 +1238,7 @@ async function assemble(plugin,file,tail,token,scripts,alive){
   mobileStyle.textContent='body, main, p, li, .bi, [lang] { -webkit-user-select:text; user-select:text } button, input, select, .clickable-icon { touch-action:manipulation }';
   head.append(mobileStyle);
   const documentHTML='<!doctype html>'+tree.documentElement.outerHTML.replace(meta.outerHTML,match=>match+viewer);
-  return {documentHTML,active,verified,images:new Set(images.keys()),url};
+  return {documentHTML,active,verified,builtIn,trustKey,digest,path,images:new Set(images.keys()),url};
 }
 async function mobileDictionary(plugin,name){
   if(typeof name!=='string'||!/^(?:catalog|(?:heads|forms|articles)-\d{4})$/.test(name))throw Error();
@@ -1278,7 +1283,8 @@ class MobileView extends FileView{
     this.forward=button('Forward','arrow-right',()=>this.go(1));
     button('Reload page and annotations','refresh-cw',()=>this.render());
     this.name=this.bar.createEl('bdi',{cls:'vhb-path',attr:{dir:'auto'}});
-    this.js=button('Interactivity for verified pages',null,()=>{this.scripts=!this.scripts;this.render()});
+    this.js=button('JavaScript',null,()=>this.toggleScripts());
+    this.js.disabled=true;
     this.js.addClass('vhb-js');
     this.msg=this.contentEl.createDiv({cls:'vhb-message',attr:{role:'status'}});
     this.report('Open an HTML file from the file list.');
@@ -1294,6 +1300,7 @@ class MobileView extends FileView{
     clearTimeout(this.revealTimer);
     this.revealId++;
     this.serial++;
+    this.scriptPage=null;
     clearTimeout(this.timeout);
     this.unwatch?.();this.unwatch=null;
     this.port?.close();this.port=null;
@@ -1376,8 +1383,56 @@ class MobileView extends FileView{
     frame.dispatchEvent(new CustomEvent('vhb-viewport-scroll',{detail:{y:0,start:true}}));
     port.postMessage({kind:'restoreScroll',scrollPos,hash,revealId});
   }
+  toggleScripts(){
+    const page=this.scriptPage;
+    if(!page||!this.file||this.plugin.prompt||!this.plugin.alive)return;
+    if(page.builtIn){
+      this.scripts=!this.scripts;
+      return this.render();
+    }
+    if(page.verified&&page.active){
+      // Stop all frames with this permission, even if device storage fails.
+      for(const view of this.plugin.views){
+        if(view.scriptPage?.trustKey===page.trustKey&&!view.scriptPage.builtIn){
+          view.scripts=false;
+          view.render();
+        }
+      }
+      try{this.app.saveLocalStorage(page.trustKey,null)}
+      catch{new Notice('JavaScript stopped. Could not clear saved permission.')}
+      return;
+    }
+    if(page.verified){
+      this.scripts=true;
+      return this.render();
+    }
+    const file=this.file;
+    const current=()=>this.plugin.alive&&this.scriptPage===page&&this.file===file&&
+      file.path.normalize('NFC')===page.path;
+    this.plugin.prompt=new Consent(this.app,'Allow JavaScript for this file?',[
+      page.path,
+      'Only allow files you trust. Scripts can read and change lesson progress and interact with this page. External scripts remain restricted.',
+      'This permission applies only to this version on this device. Tap JS on to revoke it.'
+    ],'Trust this version',async()=>{
+      if(!current())return;
+      try{
+        const digest=await hashString(await this.app.vault.read(file));
+        if(!current())return;
+        if(digest!==page.digest){
+          new Notice('File changed. Review the new version first.');
+          return this.render();
+        }
+        this.app.saveLocalStorage(page.trustKey,digest);
+        if(this.app.loadLocalStorage(page.trustKey)!==digest)throw Error();
+        this.scripts=true;
+        return this.render();
+      }catch{new Notice('Could not verify or remember this file. JavaScript remains off.')}
+    },()=>this.plugin.prompt=null);
+    this.plugin.prompt.open();
+  }
   async render(){
     this.disposeFrame();
+    this.js.disabled=true;
     const file=this.file;
     if(!file||!this.plugin.alive)return;
     const seq=this.serial,alive=()=>this.serial===seq&&this.plugin.alive;
@@ -1388,10 +1443,16 @@ class MobileView extends FileView{
       const token=newNonce();
       const [page,store]=await Promise.all([assemble(this.plugin,file,this.tail,token,this.scripts,alive),annotationStore(this.plugin,file.path)]);
       if(!alive())return;
+      if(file.path.normalize('NFC')!==page.path)return this.render();
+      // A different open tab may have revoked this grant while assets loaded.
+      if(page.active&&!page.builtIn&&this.app.loadLocalStorage(page.trustKey)!==page.digest)
+        return this.render();
       const doc=this.contentEl.ownerDocument,win=doc.defaultView;
       this.js.setText(page.active?'JS on':'JS off');
-      this.js.disabled=!page.verified;
-      this.js.title=page.verified?'Interactivity for verified page':'Reading and annotations are available';
+      this.scriptPage=page;
+      this.js.disabled=false;
+      this.js.title=page.builtIn?'Toggle JavaScript':page.active?'Revoke JavaScript permission':page.verified?'Enable approved JavaScript':'Review and allow JavaScript';
+      this.js.setAttribute('aria-label',this.js.title);
       this.js.toggleClass('is-trusted',page.active);
       const frame=doc.createElement('iframe');
       this.frame=frame;
