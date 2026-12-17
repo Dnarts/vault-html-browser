@@ -1,0 +1,164 @@
+.workspace-leaf-content[data-type='vault-html-browser-view'] .view-content.vhb-view {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  min-height: 0;
+}
+.vhb-view .vhb-page {
+  display: flex;
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--background-primary);
+}
+.vhb-view .vhb-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 4px 7px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+.vhb-bar .vhb-path {
+  flex: 1 1 0;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--text-muted);
+  padding-inline: 5px;
+  font: var(--font-ui-smaller) var(--font-interface);
+}
+.vhb-bar button {
+  flex: none;
+}
+.vhb-bar button:disabled {
+  opacity: 0.36;
+}
+.vhb-bar .vhb-js {
+  font-size: var(--font-ui-smaller);
+  height: 25px;
+  padding-inline: 8px;
+}
+.vhb-bar .vhb-js.is-trusted {
+  color: var(--text-accent);
+}
+.vhb-message {
+  flex: none;
+  max-height: 32%;
+  overflow: auto;
+  padding: 8px 12px;
+  font-size: var(--font-ui-small);
+}
+.vhb-message.is-error {
+  color: var(--text-error);
+}
+.vhb-info,
+.vhb-view .vhb-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.modal.vhb-preview {
+  width: min(92vw, 1680px);
+  height: 90vh;
+  max-width: 96vw;
+  max-height: 94vh;
+  padding: 0;
+  overflow: hidden;
+}
+.vhb-preview .modal-header { display: none; }
+.vhb-preview .modal-close-button {
+  top: 10px;
+  right: 12px;
+  z-index: 1;
+}
+.vhb-preview .modal-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.vhb-preview-bar {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  flex: none;
+  height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.vhb-preview-bar bdi {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vhb-controls { display: flex; align-items: center; gap: 4px; }
+.vhb-controls button.clickable-icon { height: 30px; min-width: 30px; }
+.vhb-controls .vhb-copy-png {
+  gap: 6px;
+  padding-inline: 8px;
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+  font-size: var(--font-ui-small);
+  white-space: nowrap;
+}
+@container (max-width: 620px) {
+  .vhb-copy-png span { display: none; }
+}
+.vhb-controls button.vhb-percent {
+  min-width: 62px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+}
+.vhb-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1;
+  overflow: hidden;
+  background: var(--background-secondary);
+  user-select: none;
+  touch-action: none;
+}
+.vhb-stage img {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  cursor: zoom-in;
+  -webkit-user-drag: none;
+}
+.vhb-stage img.can-pan { cursor: grab; }
+.vhb-stage img.can-pan:active { cursor: grabbing; }
+@media (max-width: 480px) {
+  .vhb-preview-bar { display: flex; padding-right: 48px; gap: 6px; }
+  .vhb-preview-bar bdi { flex: 1; }
+}
+
+.vhb-view.vhb-mobile { display:flex; flex-direction:column; height:100%; width:100%; overflow:hidden; padding:0!important; }
+.vhb-view.vhb-mobile .vhb-page { display:block; width:100%; flex:1 1 0%; height:0; min-height:0; max-width:100%; padding:0; border:none; }
+.vhb-mobile .vhb-bar { gap:2px; padding:2px 6px; min-width:0; }
+.vhb-mobile .vhb-bar button { min-width:38px; min-height:40px; padding:4px; margin:0; touch-action:manipulation; }
+.vhb-mobile .vhb-bar .vhb-js { padding:4px 8px; }
+.vhb-mobile .vhb-message[hidden] { display:none!important; }
+.is-mobile .modal.vhb-preview { max-width:100%; margin:0; }
+.is-mobile .vhb-preview .vhb-controls button { min-height:40px; padding-inline:6px; }
+.is-mobile .vhb-stage img { touch-action:none; }
+
+.vhb-view.vhb-mobile .vhb-page {
+  transition: opacity 110ms cubic-bezier(.2, .6, .35, 1);
+}
+.vhb-view.vhb-mobile .vhb-page.vhb-restoring {
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
+}
