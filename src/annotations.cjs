@@ -42,29 +42,29 @@ function validate(items) {
   });
 }
 
-function fileFor(key) {
-  return path.join(directory, crypto.createHash('sha256').update(key).digest('hex') + '.json');
-}
-function read(key) {
-  const file = fileFor(key);
+/* INK */
+function read(key, device) {
+  const stem=crypto.createHash('sha256').update(key).digest('hex');
+  const state=inkState(key,stem,device,validate);
   try {
     if (!fs.lstatSync(directory).isDirectory()) throw Error('Invalid storage folder');
-    const info = fs.lstatSync(file);
-    if (!info.isFile() || info.nlink !== 1 || info.size > limit) throw Error('Invalid file');
-    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (data.version !== 1 || data.path !== key) throw Error('Unexpected format');
-    return validate(data.marks);
   } catch (err) {
-    if (err.code === 'ENOENT') return [];
+    if (err.code==='ENOENT') return state;
     throw err;
   }
+  for (const name of fs.readdirSync(directory).filter(state.accepts).sort()) {
+    const file=path.join(directory,name), info=fs.lstatSync(file);
+    if (!info.isFile() || info.nlink!==1 || info.size>limit) throw Error('Invalid file');
+    state.ingest(name,fs.readFileSync(file,'utf8'));
+  }
+  return state;
 }
-function save(key, marks) {
-  const data = JSON.stringify({version:1, path:key, marks});
+function save(name, data) {
+  const file=path.join(directory,name);
   if (Buffer.byteLength(data) > limit) throw Error('Annotations too large');
   fs.mkdirSync(directory, {recursive:true, mode:0o700});
   if (!fs.lstatSync(directory).isDirectory()) throw Error('Invalid storage folder');
-  const file = fileFor(key);
+
   const temp = file + '.' + crypto.randomUUID() + '.tmp';
   try {
     fs.writeFileSync(temp, data, {flag:'wx', mode:0o600, flush:true});
@@ -75,23 +75,18 @@ function save(key, marks) {
 }
 
 // Apply only this tab's changes. A stale tab must not erase marks made elsewhere.
-function handle(wc, origin, isClosed, notify) {
+function handle(wc, origin, isClosed, notify, device) {
   let previous, page;
   wc.ipc.handle(channel, (event, action, payload) => {
     try {
       if (isClosed() || wc.isDestroyed() || !event.senderFrame ||
           event.senderFrame !== wc.mainFrame) throw Error('Not the guest');
       const key = documentKey(event.senderFrame.url, origin);
-      const current = read(key);
-      let marks = current;
+      const state = read(key,device);
+      let marks = state.visible();
       if (action === 'save' && previous && page === key) {
-        const next = validate(payload);
-        const remaining = new Set(next.map(m => m.id));
-        marks = validate([
-          ...current.filter(m => !previous.has(m.id) || remaining.has(m.id)),
-          ...next.filter(m => !previous.has(m.id))
-        ]);
-        save(key, marks);
+        save(state.own,state.edit(previous,payload));
+        marks = state.visible();
         try { notify(wc.id, 'marks', JSON.stringify({file:key.slice(1),marks})); } catch {}
       } else if (action !== 'load') throw Error('Load before saving');
       page = key;
@@ -104,7 +99,7 @@ function handle(wc, origin, isClosed, notify) {
   });
 }
 
-function start(hostId, root, config, trusted, notify) {
+function start(hostId, root, config, trusted, notify, device) {
   const base = browser.start(hostId, root, config, trusted, notify);
   const ses = session.fromPartition(base.partition);
   const host = webContents.fromId(hostId);
@@ -142,7 +137,7 @@ function start(hostId, root, config, trusted, notify) {
   function bind(id) {
     if (!base.bind(id)) return false;
     const wc = webContents.fromId(id);
-    handle(wc, base.origin, () => closed, notify);
+    handle(wc, base.origin, () => closed, notify, device);
     if (!trusted) {
       // On Electron 43 static pages defer isolated preload callbacks until
       // the first isolated task. Wake the plugin only, leaving page JS off.

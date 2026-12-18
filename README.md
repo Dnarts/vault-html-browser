@@ -51,3 +51,7 @@ These files contain vault paths and reading activity. Keep them private.
 Run `npm test` to simulate offline edits, reconnection, restart and write recovery.
 
 This changes reading positions only. Annotation and course progress storage are unchanged.
+
+### Syncing annotations
+
+Sync the entire highlights/ directory in the plugin folder. Use version 1.8.0 or later on all devices and restart Obsidian after updating. Each device writes one file per edited page. The viewer combines these files with existing legacy annotations and applies explicit deletions by ID. Keep the original files and the device files together. Concurrent edits of the same comment can produce two versions. Changes appear after the sync service transfers them and the viewer refreshes.

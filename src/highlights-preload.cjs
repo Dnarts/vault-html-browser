@@ -489,6 +489,6 @@ function installMarker(ipc) {
   setInterval(()=>{
     if(restored && !operation && !saving && !document.hidden &&
         getSelection()?.isCollapsed !== false) sync();
-  },15000);
+  },5000);
   sync().then(()=>{restored=true;});
 }

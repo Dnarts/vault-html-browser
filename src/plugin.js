@@ -652,7 +652,7 @@ class VaultBrowser extends Plugin {
     // Materialize packaged desktop modules if missing (e.g. when installed via Community Plugins).
     const dir = path.resolve(this.root, this.manifest.dir);
     ensureEmbeddedModules(dir);
-    const engineFile = path.join(dir, 'annotations.cjs');
+    const engineFile = path.join(dir, 'annotations-v2.cjs');
     this.engine = remote.require(engineFile);
     this.key = 'vault-html-browser-trust-v1-' + this.engine.identity(this.root);
     this.trusted = this.app.loadLocalStorage(this.key) === true;
@@ -720,6 +720,7 @@ class VaultBrowser extends Plugin {
       this.app.vault.configDir,
       this.trusted,
       (id, kind, text) => this.onGuestMessage(id, kind, text),
+      this.positions.device,
     );
   }
   onGuestMessage(id, kind, text) {
@@ -875,47 +876,32 @@ function cleanAnnotations(items){
     throw Error('Invalid comment.');
   });
 }
-// Same /path, SHA-256 name and v1 JSON as annotations.cjs. A view may only
-// change marks it has seen. Reread after every local or remote edit.
+/* INK */
 async function annotationStore(plugin,path) {
   const io=plugin.app.vault.adapter,key='/'+cleanPage(path);
   const folder=plugin.manifest.dir+'/highlights';
-  const file=folder+'/'+await hashString(key)+'.json';
-  const limit=4194304;
+  const stem=await hashString(key), file=folder+'/'+stem;
   let seen;
-  function parse(txt) {
-    if(!txt||txt.length>limit)throw Error('File is corrupted.');
-    const data=JSON.parse(txt);
-    if(data.version!==1||data.path!==key)throw Error('Foreign data.');
-    return cleanAnnotations(data.marks);
-  }
   async function run(method,payload) {
-    let marks;
     try{
+      const state=inkState(key,stem,plugin.positions.device,cleanAnnotations);
+      const exists=await io.exists(folder);
+      if(exists){
+        for(const entry of (await io.list(folder)).files.sort()){
+          const name=entry.slice(folder.length+1);
+          if(entry===folder+'/'+name && state.accepts(name))state.ingest(name,await io.read(entry));
+        }
+      }
       if(method==='save'){
         if(!seen)throw Error('Annotations not loaded yet.');
-        const next=cleanAnnotations(payload);
-        const keep=new Set(next.map(m=>m.id));
-        const encode=current=>{
-          marks=cleanAnnotations([...current.filter(m=>!seen.has(m.id)||keep.has(m.id)),...next.filter(m=>!seen.has(m.id))]);
-          const text=JSON.stringify({version:1,path:key,marks});
-          if(new TextEncoder().encode(text).length>limit)throw Error('Too much data.');
-          return text;
-        };
-        if(!await io.exists(folder))await io.mkdir(folder);
-        if(await io.exists(file)){
-          if(typeof io.process==='function')await io.process(file,txt=>encode(parse(txt)));
-          else {
-            const old=await io.read(file),updated=encode(parse(old));
-            if(old!==await io.read(file))throw Error('Annotations changed.');
-            await io.write(file,updated);
-          }
-        }else{
-          if(seen.size)throw Error('File was deleted on another device.');
-          await io.write(file,encode([]));
-        }
-      }else if(method==='load')marks=await io.exists(file)?parse(await io.read(file)):[];
-      else throw Error('Unknown action.');
+        const text=state.edit(seen,payload);
+        if(new TextEncoder().encode(text).length>4194304)throw Error('Too much data.');
+        if(!exists)await io.mkdir(folder);
+        const target=folder+'/'+state.own;
+        if(await io.exists(target)&&typeof io.process==='function')await io.process(target,()=>text);
+        else await io.write(target,text);
+      }else if(method!=='load')throw Error('Unknown action.');
+      const marks=state.visible();
       if(method==='save'||marks.length)plugin.progress.record(path,'marks',marks,'viewer');
       seen=new Set(marks.map(m=>m.id));
       return {ok:true,marks};
@@ -1451,7 +1437,7 @@ function setupMobile(plugin){
   }));
   plugin.registerDomEvent(document,'visibilitychange',()=>{if(document.hidden){plugin.flushState();plugin.flushScrollPositions();}else refresh()});
   plugin.registerDomEvent(window,'focus',refresh);
-  plugin.registerInterval(window.setInterval(()=>{if(!document.hidden)refresh()},15000));
+  plugin.registerInterval(window.setInterval(()=>{if(!document.hidden)refresh()},5000));
 }
 function closeMobile(plugin){
   plugin.prompt?.close();
