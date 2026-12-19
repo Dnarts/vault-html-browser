@@ -239,7 +239,8 @@
     footer{justify-content:flex-end;margin-top:11px;flex-wrap:wrap;gap:6px}
     footer button{min-height:46px;background:#353941;border-radius:8px;padding:4px 9px;font-weight:500}
     footer button:hover{filter:brightness(1.2)}
-    #delete{margin-right:auto;color:#ffb4ab;background:transparent}
+    .dels{margin-right:auto;display:flex;gap:6px;flex-wrap:wrap}
+    #delete,#delete-comment{color:#ffb4ab;background:transparent;padding:4px 6px}
     #save{background:#a3d7ff;color:#102033}
     .error{color:#ffc4b3;margin-top:8px}
     output{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);padding:10px 15px;
@@ -263,7 +264,7 @@
       <header><svg viewBox="0 0 24 24"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 4zM7 9h10m-10 4h7"/></svg>Comment</header>
       <textarea dir="auto" maxlength="8000" placeholder="Write a note…" aria-label="Comment text"></textarea>
       <div class="error" role="alert" hidden></div>
-      <footer><button id="delete">Delete</button><button id="cancel">Cancel</button><button id="save" title="Save (Ctrl + Enter)">Save</button></footer>
+      <footer><div class="dels"><button id="delete">Delete Note</button><button id="delete-comment">Delete Comment</button></div><button id="cancel">Cancel</button><button id="save" title="Save (Ctrl + Enter)">Save</button></footer>
     </section>
     <output role="status" hidden></output>`;
   document.documentElement.append(host);
@@ -374,7 +375,9 @@
     editor.scrollTop=0;
     error.hidden=true;
     text.value=operation.comment?.note || '';
-    $('#delete').hidden=!operation.comment;
+    const m=operation.comment;
+    $('#delete').hidden=!m || m.kind==='comment';
+    $('#delete-comment').hidden=!m?.note;
     $('#save').disabled=!text.value.trim();
     place();
     getSelection()?.removeAllRanges();
@@ -678,10 +681,10 @@
     if (!op || saving) return;
     if (tool==='cancel') {hide();return;}
     if (tool==='comment') {openComment();return;}
-    if (tool==='save' || tool==='delete') {
+    if (tool==='save' || tool==='delete' || tool==='delete-comment') {
       const note=text.value.trim();
       if (tool==='save' && !note) return;
-      if (tool==='delete' && !op.comment) return;
+      if ((tool==='delete' || tool==='delete-comment') && !op.comment) return;
       const next=marks.filter(m=>m.id!==op.comment?.id);
       if (tool==='save') {
         if (op.comment) {
@@ -693,6 +696,11 @@
           const base=anchor(op.source,op.start,op.end);
           next.push({...base,kind:'comment',note});
         }
+      } else if (tool==='delete-comment' && op.comment.kind!=='comment') {
+        const stripped={id:uuid(),start:op.comment.start,quote:op.comment.quote,
+          prefix:op.comment.prefix,suffix:op.comment.suffix};
+        if (op.comment.kind) stripped.kind=op.comment.kind;
+        next.push(stripped);
       }
       text.readOnly=true;
       const ok=await sync(next);
