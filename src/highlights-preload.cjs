@@ -55,10 +55,11 @@ function installMarker(ipc) {
       background:#23272e;color:white;font-size:15px;user-select:text}
     textarea:focus{outline:1px solid #8dcbff}
     textarea::placeholder{color:#adb6c3}
-    footer{justify-content:flex-end;margin-top:11px;flex-wrap:wrap;gap:6px}
-    footer button{min-height:30px;background:#353941;border-radius:6px;padding:4px 9px;font-weight:500}
+    footer{flex-direction:column;align-items:stretch;margin-top:11px;gap:8px}
+    footer button{min-height:30px;background:#353941;border-radius:6px;padding:4px 10px;font-weight:500;white-space:nowrap}
     footer button:hover{filter:brightness(1.2)}
-    .dels{margin-right:auto;display:flex;gap:6px;flex-wrap:wrap}
+    .dels{display:flex;gap:8px;justify-content:flex-start}
+    .actions{display:flex;gap:6px;justify-content:flex-end}
     #delete,#delete-comment{color:#ffb4ab;background:transparent;padding:4px 6px}
     #save{background:#a3d7ff;color:#102033}
     .error{color:#ffc4b3;margin-top:8px}
@@ -83,7 +84,7 @@ function installMarker(ipc) {
       <header><svg viewBox="0 0 24 24"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 4zM7 9h10m-10 4h7"/></svg>Comment</header>
       <textarea dir="auto" maxlength="8000" placeholder="Write a note…" aria-label="Comment text"></textarea>
       <div class="error" role="alert" hidden></div>
-      <footer><div class="dels"><button id="delete">Delete Note</button><button id="delete-comment">Delete Comment</button></div><button id="cancel">Cancel</button><button id="save" title="Save (⌘ + Enter)">Save</button></footer>
+      <footer><div class="dels"><button id="delete">Delete Note</button><button id="delete-comment">Delete Comment</button></div><div class="actions"><button id="cancel">Cancel</button><button id="save" title="Save (⌘ + Enter)">Save</button></div></footer>
     </section>
     <output role="status" hidden></output>`;
   document.documentElement.append(host);
@@ -152,6 +153,7 @@ function installMarker(ipc) {
     const m=operation.comment;
     $('#delete').hidden=!m || m.kind==='comment';
     $('#delete-comment').hidden=!m?.note;
+    $('.dels').hidden=$('#delete').hidden && $('#delete-comment').hidden;
     $('#save').disabled=!text.value.trim();
     place();
     getSelection()?.removeAllRanges();
