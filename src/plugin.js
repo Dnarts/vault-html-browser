@@ -508,7 +508,6 @@ class BrowserView extends FileView {
       'sandbox=yes,contextIsolation=yes,webSecurity=yes,nodeIntegration=no,disableDialogs=yes,javascript=' +
         (trusted ? 'yes' : 'no'),
     );
-    w.setAttribute('aria-label', 'Local HTML page');
     on('dom-ready', () => {
       clearTimeout(this.timer);
       try {
