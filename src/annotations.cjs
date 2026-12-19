@@ -34,9 +34,18 @@ function validate(items) {
     ids.add(id);
     // Old files have no kind. Keep their yellow highlights byte-compatible.
     const base = {id, start, quote, prefix, suffix};
-    if (kind === undefined) return base;
-    if (kind === 'strike') return {...base, kind};
-    if (kind === 'comment' && typeof note === 'string' && note.trim() && note.length <= 8000)
+    const hasNote = typeof note === 'string' && note.trim() && note.length <= 8000;
+    if (kind === undefined) {
+      if (note === undefined) return base;
+      if (hasNote) return {...base, note};
+      throw Error('Invalid annotation comment');
+    }
+    if (kind === 'strike') {
+      if (note === undefined) return {...base, kind};
+      if (hasNote) return {...base, kind, note};
+      throw Error('Invalid annotation comment');
+    }
+    if (kind === 'comment' && hasNote)
       return {...base, kind, note};
     throw Error('Invalid annotation type or comment');
   });

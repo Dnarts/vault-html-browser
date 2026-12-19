@@ -483,13 +483,26 @@
     }
     return 'M'+upper.concat(lower.reverse()).join('L')+'Z';
   }
+  function badge(box, color) {
+    const cx=Math.min(innerWidth-7,box.end+5), cy=Math.max(7,box.y-box.h*.32);
+    const g=document.createElementNS(ns,'g');
+    const c=document.createElementNS(ns,'circle');
+    c.setAttribute('cx',cx);c.setAttribute('cy',cy);c.setAttribute('r','4.5');
+    c.setAttribute('fill',color);c.setAttribute('stroke','#17191d');c.setAttribute('stroke-width','1.2');
+    const l=document.createElementNS(ns,'path');
+    l.setAttribute('d','M'+(cx-2)+' '+cy+'h4');
+    l.setAttribute('stroke','#17191d');l.setAttribute('stroke-width','1.2');l.setAttribute('stroke-linecap','round');
+    g.append(c,l);
+    return g;
+  }
   function drawInk() {
     frame=0;
     const lines=document.createDocumentFragment();
     for (const {mark,parts} of inkMarks) {
-      for (const box of lineBoxes(parts)) {
+      const boxes=lineBoxes(parts);
+      for (const box of boxes) {
         const path=document.createElementNS(ns,mark.kind?'path':'rect');
-        if (!mark.kind) {
+        if (!mark.kind && !native) {
           // Older WebViews have no Custom Highlight API. Paint translucent
           // rectangles over text, without splitting nodes or breaking anchors.
           path.setAttribute('x',box.x);
@@ -509,7 +522,6 @@
           bar.setAttribute('stroke-width','2');
           bar.setAttribute('stroke-linecap','round');
           lines.append(path,bar);
-          continue;
         } else if (mark.kind==='comment') {
           path.setAttribute('d','M'+box.x+' '+(box.y+box.h*.47)+'H'+box.end);
           path.setAttribute('stroke','#368ee5');
@@ -517,7 +529,8 @@
           path.setAttribute('stroke-dasharray','2 4');
           path.setAttribute('stroke-linecap','round');
           path.setAttribute('fill','none');
-        } else {
+          lines.append(path);
+        } else if (mark.kind==='strike') {
           path.setAttribute('d',stroke(box,mark.id));
           path.setAttribute('fill','#000');
           // A hairline rim separates real black ink from a dark background.
@@ -525,8 +538,11 @@
           path.setAttribute('stroke-width','1.45');
           path.setAttribute('stroke-linejoin','round');
           path.setAttribute('paint-order','stroke fill');
+          lines.append(path);
         }
-        lines.append(path);
+      }
+      if (mark.note && mark.kind!=='comment' && boxes.length) {
+        lines.append(badge(boxes[0],mark.kind==='strike'?'#368ee5':'#f2c94c'));
       }
     }
     sheet.replaceChildren(lines);
@@ -548,7 +564,7 @@
         range.setStart(nodes[first].n,start-nodes[first].offset);
         range.setEnd(nodes[last].n,end-nodes[last].offset);
         const parts=[];
-        if (mark.kind || !native) {
+        if (mark.kind || mark.note || !native) {
           for (let i=first;i<=last;i++) {
             const {n,offset}=nodes[i];
             const r=document.createRange();
@@ -668,8 +684,15 @@
       if (tool==='delete' && !op.comment) return;
       const next=marks.filter(m=>m.id!==op.comment?.id);
       if (tool==='save') {
-        const base=op.comment || anchor(op.source,op.start,op.end);
-        next.push({...base,id:uuid(),kind:'comment',note});
+        if (op.comment) {
+          const updated={id:uuid(),start:op.comment.start,quote:op.comment.quote,
+            prefix:op.comment.prefix,suffix:op.comment.suffix,note};
+          if (op.comment.kind) updated.kind=op.comment.kind;
+          next.push(updated);
+        } else {
+          const base=anchor(op.source,op.start,op.end);
+          next.push({...base,kind:'comment',note});
+        }
       }
       text.readOnly=true;
       const ok=await sync(next);
@@ -679,9 +702,14 @@
     }
     if (!['erase','yellow','strike'].includes(tool) || tool==='erase' && !op.visual) return;
     const next=visualEdit(op,tool);
+    const created=(tool==='yellow'||tool==='strike')?next.at(-1):null;
     hide();
     getSelection()?.removeAllRanges();
-    await sync(next);
+    const ok=await sync(next);
+    if (ok && created) {
+      const entry=painted.find(p=>p.mark.id===created.id);
+      if (entry) {show(entry.range,null,{comment:entry.mark,visual:entry.mark});openComment();}
+    }
   }
   // Save only from trusted user actions, and keep comment text in the
   // editor's value inside the closed shadow root, never as lesson HTML.
@@ -773,17 +801,18 @@
         e.detail!==1 || e.altKey || e.target.closest?.(interactive)) return;
     const hits=painted.filter(p=>Array.from(p.range.getClientRects()).some(r=>
       e.clientX>=r.left && e.clientX<=r.right && e.clientY>=r.top && e.clientY<=r.bottom));
-    const annotated=hits.find(p=>p.mark.kind==='comment');
+    const annotated=hits.find(p=>p.mark.kind==='comment' || p.mark.note);
     if (annotated) {
       e.stopImmediatePropagation();
-      show(annotated.range,e,{comment:annotated.mark});
+      show(annotated.range,e,{comment:annotated.mark,visual:annotated.mark});
       openComment();
       return;
     }
     if (e.target.closest?.('[lang|="he"]') && document.getElementById('qa-he-dictionary')) return;
     if (hits.length) {
       e.stopImmediatePropagation();
-      show(hits[0].range,e,{visual:hits[0].mark,onlyErase:true});
+      show(hits[0].range,e,{comment:hits[0].mark,visual:hits[0].mark,onlyErase:true});
+      openComment();
     }
   },true);
   window.addEventListener('keydown',e=>{if (e.isTrusted && !saving && e.target!==host && e.key==='Escape') hide();},true);

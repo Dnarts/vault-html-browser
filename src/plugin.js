@@ -874,9 +874,10 @@ function cleanAnnotations(items){
       typeof suffix!=='string'||suffix.length>64)throw Error('Invalid anchor.');
     ids.add(id);
     const m={id,start,quote,prefix,suffix};
-    if(kind===undefined)return m;
-    if(kind==='strike')return {...m,kind};
-    if(kind==='comment'&&typeof note==='string'&&note.trim()&&note.length<=8000)return {...m,kind,note};
+    const hasNote=typeof note==='string'&&note.trim()&&note.length<=8000;
+    if(kind===undefined){if(note===undefined)return m;if(hasNote)return {...m,note};throw Error('Invalid comment.');}
+    if(kind==='strike'){if(note===undefined)return {...m,kind};if(hasNote)return {...m,kind,note};throw Error('Invalid comment.');}
+    if(kind==='comment'&&hasNote)return {...m,kind,note};
     throw Error('Invalid comment.');
   });
 }
