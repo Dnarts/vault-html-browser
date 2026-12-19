@@ -5,6 +5,10 @@
 if (process.isMainFrame && /^https:\/\/v-[0-9a-f]{32}\.invalid$/.test(location.origin) &&
     /(?:\.html?|\/)$/i.test(location.pathname)) {
   const { ipcRenderer } = require('electron');
+  window.addEventListener('wheel', (event) => {
+    if (!event.isTrusted || !event.ctrlKey) return;
+    ipcRenderer.sendToHost('dnarts:pinch', event.deltaY);
+  }, { passive: true, capture: true });
   const init = () => installMarker(ipcRenderer);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});
   else init();
