@@ -201,7 +201,7 @@
   const strikeKey = 'vhb-strike', noteKey = 'vhb-comment';
   const style = document.createElement('style');
   style.textContent = `
-    ::highlight(vhb-marker){background-color:#ffe36b;color:#1b1605;text-shadow:none}
+    ::highlight(vhb-marker){background-color:rgba(242,201,76,.18);text-decoration-line:underline;text-decoration-color:#f2c94c;text-decoration-thickness:2px;text-underline-offset:2px}
   `;
   document.head.append(style);
   const host = document.createElement('div');
@@ -497,8 +497,19 @@
           path.setAttribute('width',box.end-box.x);
           path.setAttribute('height',box.h);
           path.setAttribute('rx','2');
-          path.setAttribute('fill','#ffd42c');
-          path.setAttribute('fill-opacity','.42');
+          path.setAttribute('fill','#f2c94c');
+          path.setAttribute('fill-opacity','.18');
+          const bar=document.createElementNS(ns,'line');
+          const by=box.y+box.h/2;
+          bar.setAttribute('x1',box.x);
+          bar.setAttribute('x2',box.end);
+          bar.setAttribute('y1',by);
+          bar.setAttribute('y2',by);
+          bar.setAttribute('stroke','#f2c94c');
+          bar.setAttribute('stroke-width','2');
+          bar.setAttribute('stroke-linecap','round');
+          lines.append(path,bar);
+          continue;
         } else if (mark.kind==='comment') {
           path.setAttribute('d','M'+box.x+' '+(box.y+box.h*.47)+'H'+box.end);
           path.setAttribute('stroke','#368ee5');

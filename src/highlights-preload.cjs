@@ -21,7 +21,7 @@ function installMarker(ipc) {
   const strikeKey = 'vhb-strike', noteKey = 'vhb-comment';
   const style = document.createElement('style');
   style.textContent = `
-    ::highlight(vhb-marker){background-color:#ffe36b;color:#1b1605;text-shadow:none}
+    ::highlight(vhb-marker){background-color:rgba(242,201,76,.18);text-decoration-line:underline;text-decoration-color:#f2c94c;text-decoration-thickness:2px;text-underline-offset:2px}
   `;
   document.head.append(style);
   const host = document.createElement('div');
