@@ -510,14 +510,18 @@ class BrowserView extends FileView {
     );
     w.setAttribute('aria-label', 'Local HTML page');
     on('dom-ready', () => {
-      if (this.ready) return;
       clearTimeout(this.timer);
       try {
-        this.guestId = w.getWebContentsId();
+        const id = w.getWebContentsId();
+        if (this.ready && id === this.guestId) return;
+        const firstReady = !this.ready;
+        this.guestId = id;
         if (!session.bind(this.guestId)) throw Error('Session rejected');
         this.ready = true;
-        if (!this.file) this.report('Select an HTML file in the explorer.');
-        this.goFile();
+        if (firstReady) {
+          if (!this.file) this.report('Select an HTML file in the explorer.');
+          this.goFile();
+        }
       } catch (e) {
         this.fail('Failed to verify isolation. ' + e.message);
       }

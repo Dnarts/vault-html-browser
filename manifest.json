@@ -1,7 +1,7 @@
 {
   "id": "vault-html-browser",
   "name": "Vault HTML Browser",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "minAppVersion": "1.8.7",
   "description": "View local HTML files inside your vault with highlights, strikethroughs, comments, reading position sync, and image previews on desktop and mobile.",
   "author": "alyx",

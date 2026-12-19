@@ -42,10 +42,11 @@ for(const name of [...sources,...fs.readdirSync(__dirname)])if(name.includes('sy
 const index={version:1,lessons:{},warnings};
 for(const file of entries.filter(n=>/^QA-\d{2,4}\.html$/.test(n))){
   const lesson=file.slice(0,-5),dir=path.join(root,lesson);
-  const source=hash('/'+file)+'.json';
+  const stem=hash('/'+file), source=stem+'.json';
+  const sourceFiles=sources.filter(n=>n===source||(n.startsWith(stem)&&/^-[a-f0-9]{32}\.json$/.test(n.slice(stem.length)))).sort();
   const notes=entries.filter(n=>n.endsWith('.md')&&(n===lesson+'.md'||n.startsWith(lesson+' ')));
   const scroll=positions[file]||null;
-  if(!sources.includes(source)&&!notes.length&&!scroll&&!fs.existsSync(dir))continue;
+  if(!sourceFiles.length&&!notes.length&&!scroll&&!fs.existsSync(dir))continue;
   folder(dir);
   const htmlSha256=hash(read(path.join(vault,file)).replace(/^\uFEFF/,'').replace(/\r\n/g,'\n'));
   const history=[];
@@ -67,11 +68,19 @@ for(const file of entries.filter(n=>/^QA-\d{2,4}\.html$/.test(n))){
     write(path.join(dir,name),event,true);
     history.push({...event,name});
   }
-  if(sources.includes(source)){
-    const data=json(path.join(highlights,source));
-    if(data?.version===1&&data.path==='/'+file&&Array.isArray(data.marks)&&data.marks.every(m=>m?.id&&typeof m.quote==='string'))
-      observe('marks','viewer',data.marks);
-    else warnings.push(lesson+' check source marks');
+  if(sourceFiles.length){
+    const rows=new Map(),removed=new Set();
+    let ok=true;
+    for(const name of sourceFiles){
+      const data=json(path.join(highlights,name));
+      const wantVersion=name===source?1:2;
+      if(data?.version!==wantVersion||data.path!=='/'+file||!Array.isArray(data.marks)||!data.marks.every(m=>m?.id&&typeof m.quote==='string')){
+        ok=false;warnings.push(lesson+' check source marks '+name);continue;
+      }
+      if(wantVersion===2&&Array.isArray(data.removed))for(const id of data.removed)removed.add(id);
+      for(const m of data.marks)rows.set(m.id,m);
+    }
+    if(ok||rows.size)observe('marks','viewer',[...rows.values()].filter(m=>!removed.has(m.id)));
   }else if(latest('marks','viewer'))warnings.push(lesson+' missing highlights file, showing latest snapshot');
   if(notes.length||latest('notes','vault'))observe('notes','vault',notes.map(n=>({file:n,text:read(path.join(vault,n))})));
   const marksHistory=history.filter(e=>e.type==='marks');
@@ -84,7 +93,8 @@ for(const file of entries.filter(n=>/^QA-\d{2,4}\.html$/.test(n))){
     const e=latest('answers',source);
     if(e)answers[source]={at:e.at,snapshot:e.name,answered:Object.keys(e.value.state?.answers||{}).length};
   }
-  const summary={file,htmlSha256,source:sources.includes(source)?'highlights/'+source:null,
+  const summary={file,htmlSha256,source:sourceFiles.length?'highlights/'+(sources.includes(source)?source:sourceFiles[0]):null,
+    sources:sourceFiles.map(n=>'highlights/'+n),
     current:lesson+'/current.json',counts,notes,answers,scroll,observations:history.length,lastObservation:history.at(-1)?.at||null};
   index.lessons[lesson]=summary;
   write(path.join(dir,'current.json'),{...summary,marks:marks.map(m=>({...m,firstObservedAt:first.get(m.id)})),
