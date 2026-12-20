@@ -6,8 +6,22 @@ if (process.isMainFrame && /^https:\/\/v-[0-9a-f]{32}\.invalid$/.test(location.o
     /(?:\.html?|\/)$/i.test(location.pathname)) {
   const { ipcRenderer } = require('electron');
   window.addEventListener('wheel', (event) => {
-    if (!event.isTrusted || !event.ctrlKey) return;
-    ipcRenderer.sendToHost('dnarts:pinch', event.deltaY);
+    if (!event.isTrusted) return;
+    if (event.ctrlKey) {
+      ipcRenderer.sendToHost('dnarts:pinch', event.deltaY);
+      return;
+    }
+    if (Math.abs(event.deltaX) >= 8 && Math.abs(event.deltaX) >= Math.abs(event.deltaY) * 2.6) {
+      let el = event.target instanceof Element ? event.target : null;
+      while (el && el !== document.body) {
+        if (el.scrollWidth > el.clientWidth + 4) {
+          const ox = getComputedStyle(el).overflowX;
+          if (ox === 'auto' || ox === 'scroll') return;
+        }
+        el = el.parentElement;
+      }
+      ipcRenderer.sendToHost('dnarts:hswipe', event.deltaX, event.deltaY);
+    }
   }, { passive: true, capture: true });
   const init = () => installMarker(ipcRenderer);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});
