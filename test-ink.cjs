@@ -2,7 +2,7 @@ const test=require('node:test'), assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const source=fs.readFileSync('main.js','utf8');
 const store=Function(source.slice(source.indexOf("const virtualOrigin="),source.indexOf('async function pool'))+';return annotationStore')();
-const modules=Function(source.slice(source.indexOf('const embeddedModules ='),source.indexOf('function ensureEmbeddedModules'))+';return embeddedModules')();
+const modules=Function(source.slice(source.indexOf('const embeddedModules ='),source.indexOf('async function ensureEmbeddedModules'))+';return embeddedModules')();
 test('desktop and mobile offline edits converge across sync, deletion and restart',async t=>{
   const root=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'ink-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));

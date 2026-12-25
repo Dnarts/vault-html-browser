@@ -60,7 +60,9 @@ The viewer checks the file path and SHA-256 on each load. After an edit, reload 
 
 ## Desktop file access
 
-On desktop, the viewer writes its bundled helper modules to the plugin directory for the isolated Electron viewer. It also resolves vault paths, reads local resources, stores annotations and progress, and creates temporary PNGs for drag and drop. Keep this directory writable. Mobile uses a sandboxed frame with a fixed, hash-checked viewer script.
+On desktop, the viewer uses the Obsidian vault adapter to read and write bundled helper modules in the plugin directory. Changed modules are staged and verified byte for byte before replacement. Use a regular plugin directory and ordinary helper files. Symbolic links to the plugin folder and linked helper files are rejected.
+
+The isolated Electron viewer still needs native filesystem operations for file type checks, atomic replacement, streaming local resources and native image drag support. It also resolves vault paths, reads local resources, stores annotations and progress, and creates temporary PNGs for drag and drop. Keep this directory writable. Mobile uses a sandboxed frame with a fixed, hash-checked viewer script.
 
 ## Build
 

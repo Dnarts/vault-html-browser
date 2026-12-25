@@ -691,8 +691,8 @@ class VaultBrowser extends Plugin {
       return;
     }
     // Materialize packaged desktop modules if missing (e.g. when installed via Community Plugins).
-    const dir = path.resolve(this.root, this.manifest.dir);
-    ensureEmbeddedModules(dir);
+    const dir = await ensureEmbeddedModules(this.app.vault, this.manifest.dir);
+    if (!this.alive) return;
     const engineFile = path.join(dir, 'annotations-v2.cjs');
     this.engine = remote.require(engineFile);
     this.key = 'vault-html-browser-trust-v1-' + this.engine.identity(this.root);
@@ -1504,16 +1504,50 @@ const frameTemplate = null /* FRAME_TEMPLATE */;
 const frameHash = null /* FRAME_HASH */;
 
 const embeddedModules = Object.freeze(null /* DESKTOP_MODULES */);
-function ensureEmbeddedModules(dir) {
-  fs.mkdirSync(dir, { recursive: true });
-  for (const [name, content] of Object.entries(embeddedModules)) {
-    const target = path.join(dir, name);
-    let existing = null;
+// File contents go through the vault adapter. Electron still needs native paths,
+// link checks and atomic replacement of a previously installed helper on macOS.
+async function ensureEmbeddedModules(vault, folder) {
+  const io = vault.adapter;
+  const parent = vault.configDir + '/plugins';
+  if (!folder || path.posix.dirname(folder) !== parent ||
+      folder.split('/').some(part => !part || part === '.' || part === '..' || part.includes('\\')))
+    throw Error('Invalid plugin directory');
+  const dir = io.getFullPath(folder);
+  if (!(await fs.promises.lstat(dir)).isDirectory()) throw Error('Invalid plugin directory');
+
+  const regular = async file => {
     try {
-      if (fs.lstatSync(target).isFile()) existing = fs.readFileSync(target, "utf8");
-    } catch {}
-    if (existing !== content) fs.writeFileSync(target, content, "utf8");
+      const stat = await fs.promises.lstat(io.getFullPath(file));
+      if (!stat.isFile() || stat.nlink !== 1) throw Error('Invalid helper file');
+      return stat;
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+  };
+  const matches = async (file, bytes) => {
+    const stat = await regular(file);
+    if (stat?.size !== bytes.length) return false;
+    const stored = new Uint8Array(await io.readBinary(file));
+    return stored.length === bytes.length && bytes.every((value, i) => stored[i] === value);
+  };
+
+  for (const [name, content] of Object.entries(embeddedModules)) {
+    if (!/^[a-z0-9-]+[.]cjs$/.test(name)) throw Error('Invalid helper name');
+    const target = folder + '/' + name;
+    const bytes = new TextEncoder().encode(content);
+    if (await matches(target, bytes)) continue;
+    const stage = target + '.' + crypto.randomUUID() + '.tmp';
+    if (await regular(stage)) throw Error('Helper staging file already exists');
+    try {
+      await io.writeBinary(stage, bytes.buffer);
+      if (!await matches(stage, bytes)) throw Error('Incomplete helper write');
+      await fs.promises.rename(io.getFullPath(stage), io.getFullPath(target));
+    } catch (err) {
+      try { await io.remove(stage); } catch {}
+      throw err;
+    }
   }
+  return dir;
 }
 
 module.exports=VaultBrowser;
