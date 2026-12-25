@@ -38,13 +38,45 @@
 .vhb-bar button:disabled {
   opacity: 0.36;
 }
-.vhb-bar .vhb-js {
+.vhb-bar .vhb-js,
+.vhb-bar .vhb-edit {
   font-size: var(--font-ui-smaller);
   height: 25px;
   padding-inline: 8px;
 }
 .vhb-bar .vhb-js.is-trusted {
   color: var(--text-accent);
+}
+.vhb-bar .vhb-edit-status {
+  color: var(--text-success, var(--text-muted));
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+}
+.vhb-bar .vhb-edit-status:empty {
+  display: none;
+}
+.vhb-view .vhb-bar .vhb-edit[hidden],
+.vhb-bar.vhb-editing > .clickable-icon:not(.vhb-js) {
+  display: none;
+}
+.vhb-view .vhb-page.vhb-under-editor {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.vhb-view .vhb-lesson-editor {
+  display: none;
+  flex: 1 1 0%;
+  width: 100%;
+  height: 0;
+  min-height: 0;
+  border: 0;
+}
+.vhb-view .vhb-lesson-editor.is-ready {
+  display: block;
 }
 .vhb-message {
   flex: none;
@@ -161,4 +193,13 @@ body .view-content.vhb-view.vhb-mobile { display:flex; flex-direction:column; he
   opacity: 0;
   pointer-events: none;
   transition: none;
+}
+
+.vhb-concept-preview .vhb-controls button.vhb-again { color: var(--color-green, #68d9ae); }
+.vhb-concept-preview .vhb-controls button.vhb-remove { color: var(--text-error, #fc8373); }
+.vhb-concept-preview .vhb-controls button:is(.vhb-remove,.vhb-again) { min-width: 40px; min-height: 40px; }
+@media (max-width: 420px) {
+  .vhb-concept-preview .vhb-preview-bar bdi { display: none; }
+  .vhb-concept-preview .vhb-preview-bar { justify-content: center; }
+  .vhb-concept-preview .vhb-controls .vhb-percent { display: none; }
 }

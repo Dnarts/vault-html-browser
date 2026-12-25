@@ -23,7 +23,12 @@ if (process.isMainFrame && /^https:\/\/v-[0-9a-f]{32}\.invalid$/.test(location.o
       ipcRenderer.sendToHost('dnarts:hswipe', event.deltaX, event.deltaY);
     }
   }, { passive: true, capture: true });
-  const init = () => installMarker(ipcRenderer);
+  /* CARD_BUTTONS */
+  const init = () => {
+    applyLiveText();
+    installCardButtons((id, top) => ipcRenderer.sendToHost('vhb:edit-card', id, top));
+    installMarker(ipcRenderer);
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});
   else init();
 }
@@ -63,6 +68,11 @@ function installMarker(ipc) {
     #yellow{color:#ffe36b}
     #strike svg{background:#f0eee5;border-radius:6px;color:#000;padding:1px}
     #comment{color:#91cdff}
+    #concept{color:#86e4be}
+    #ask{color:#c49573;font:650 24px/1 system-ui,sans-serif}
+    .tools button{max-width:calc((100vw - 26px)/6)}
+    #concept svg[hidden],#concept[hidden]{display:none!important}
+    #concept.repeat{background:#86e4be1a}
     #erase{color:#ffd6c7}
     .note{width:min(315px,calc(100vw - 12px));padding:13px;max-height:calc(100vh - 12px);overflow:auto}
     header,footer{display:flex;align-items:center;gap:8px}
@@ -97,6 +107,11 @@ function installMarker(ipc) {
       <button id="comment" title="Comment" aria-label="Comment">
         <svg viewBox="0 0 24 24"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 4zM7 9h10m-10 4h7"/></svg>
       </button>
+      <button id="concept" title="Создать иллюстрацию" aria-label="Создать иллюстрацию" hidden>
+        <svg class="create" viewBox="0 0 24 24"><path d="M13 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M16 6h6m-3-3v6M3 18l5-5 4 4 4-5 5 5"/><circle cx="9" cy="8" r="1.6"/></svg>
+        <svg class="again" viewBox="0 0 24 24" hidden><path d="M3 11a9 9 0 0 1 15-6l3 3M21 3v5h-5M21 13a9 9 0 0 1-15 6l-3-3m0 5v-5h5"/></svg>
+      </button>
+      <button id="ask" title="Спросить о выделенном тексте в Agent Client" aria-label="Добавить выделенный текст в черновик Agent Client" hidden>?</button>
     </div>
     <section class="note" role="dialog" aria-label="Comment" hidden>
       <header><svg viewBox="0 0 24 24"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 4zM7 9h10m-10 4h7"/></svg>Comment</header>
@@ -147,6 +162,19 @@ function installMarker(ipc) {
     host.style.setProperty('left',clamp(left,width,w)+'px','important');
     host.style.setProperty('top',clamp(top,innerHeight,h)+'px','important');
   }
+  // The lesson has no access to this button or the host channel.
+  const askButton=$('#ask');
+  askButton.remove();
+  let quoteSend=null;
+  function quoteControls(op) {
+    if (!quoteSend) {
+      askButton.remove();
+      return;
+    }
+    if (!askButton.parentNode) $('#concept').after(askButton);
+    askButton.hidden=!op?.selectedText || !!op.onlyErase;
+  }
+  /* CONCEPT_UI */
   function show(range, event, action) {
     hide();
     const rect=range.getClientRects()[0] || range.getBoundingClientRect();
@@ -157,6 +185,8 @@ function installMarker(ipc) {
     $('#yellow').hidden=onlyErase || !!(visual && !visual.kind);
     $('#strike').hidden=onlyErase || visual?.kind==='strike';
     $('#comment').hidden=!!onlyErase;
+    conceptControls(operation);
+    quoteControls(operation);
     $('#comment').title=comment ? 'Open comment' : 'Add comment';
     tip.hidden=true;
     tools.hidden=false;
@@ -406,7 +436,8 @@ function installMarker(ipc) {
     const inside=painted.filter(p=>p.start<=start && p.end>=end);
     const visual=inside.find(p=>p.mark.kind!=='comment')?.mark;
     const comment=inside.find(p=>p.mark.kind==='comment')?.mark;
-    show(range,event,{source,start,end,visual,comment});
+    const selectedText=s.toString().trim();
+    show(range,event,{source,start,end,visual,comment,selectedText});
   }
   // Preserve neighbouring text and independent comments when changing only
   // a portion of a highlight. New ids keep edits compatible with stale tabs.
@@ -435,6 +466,14 @@ function installMarker(ipc) {
     const op=operation;
     if (!op || saving) return;
     if (tool==='cancel') {hide();return;}
+    if (tool==='ask') {
+      if (!quoteSend || !op.selectedText || op.onlyErase) return;
+      if (op.selectedText.length>65536) return message('Выделите фрагмент покороче.');
+      quoteSend(op.selectedText);
+      hide();
+      return;
+    }
+    if (tool==='concept') {await conceptAction(op);return;}
     if (tool==='comment') {openComment();return;}
     if (tool==='save' || tool==='delete' || tool==='delete-comment') {
       const note=text.value.trim();
@@ -484,7 +523,7 @@ function installMarker(ipc) {
   shadow.addEventListener('click',e=>{
     e.stopPropagation();
     const b=e.target.closest('button');
-    if (b && e.isTrusted) {e.preventDefault();act(b.id);}
+    if (b && e.isTrusted && !b.disabled && !b.hidden) {e.preventDefault();act(b.id);}
   });
   text.addEventListener('input',()=>{$('#save').disabled=!text.value.trim();});
   shadow.addEventListener('keydown',e=>{

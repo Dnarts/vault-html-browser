@@ -80,13 +80,13 @@ function imagePath(url) {
 }
 
 class Consent extends Modal {
-  constructor(app, title, details, action, accept, done = () => {}) {
+  constructor(app, title, details, action, accept, done = () => {}, cancel = 'Cancel') {
     super(app);
     this.titleEl.setText(title);
     for (const line of details) this.contentEl.createEl('p', { text: line, cls: 'vhb-info' });
     this.done = done;
     new Setting(this.contentEl)
-      .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
+      .addButton((b) => b.setButtonText(cancel).onClick(() => this.close()))
       .addButton((b) =>
         b
           .setButtonText(action)
@@ -103,7 +103,7 @@ class Consent extends Modal {
 }
 
 class ImagePreview extends Modal {
-  constructor(app, file, done) {
+  constructor(app, file, done, concept=null) {
     super(app);
     this.done = done;
     this.zoom = 1;
@@ -126,6 +126,17 @@ class ImagePreview extends Modal {
     this.percent.addClass('vhb-percent');
     this.plus = button('Zoom in (+)', 'plus', () => this.scale(this.zoom * 1.25));
     button('Fit to window (0)', 'maximize', () => this.fit());
+    if (concept) {
+      this.modalEl.addClass('vhb-concept-preview');
+      const again=button('Создать заново', 'refresh-cw', () => { this.choice='again'; this.close(); });
+      again.addClass('vhb-again');
+      if (!concept.repeat) {
+        again.disabled=true;
+        again.title='Текст изменился. Выделите новый фрагмент в документе.';
+        again.setAttribute('aria-label',again.title);
+      }
+      button('Удалить иллюстрацию', 'trash-2', () => { this.choice='delete'; this.close(); }).addClass('vhb-remove');
+    }
     if (file.extension.toLowerCase() === 'svg') {
       const copy = button(mobile ? 'Save PNG' : 'Copy PNG (⌘C)', 'copy', async () => {
         if (copy.disabled) return;
@@ -157,7 +168,8 @@ class ImagePreview extends Modal {
     const img = this.img = stage.createEl('img', { attr: { alt: file.name, draggable: 'false' } });
     img.addEventListener('load', () => this.fit());
     img.addEventListener('error', () => stage.setText('Failed to load image.'));
-    if(mobile){
+    if (concept) img.src=concept.src;
+    else if(mobile){
       app.vault.readBinary(file).then(bytes=>{
         if(this.closed)return;
         this.objectURL=URL.createObjectURL(new Blob([bytes],{type:file.extension==='svg'?'image/svg+xml':'image/'+file.extension}));
@@ -297,6 +309,8 @@ class Preferences extends PluginSettingTab {
   }
 }
 
+/* LESSON_EDITOR */
+
 class BrowserView extends FileView {
   constructor(leaf, plugin) {
     super(leaf);
@@ -349,6 +363,7 @@ class BrowserView extends FileView {
     this.location = this.bar.createEl('bdi', { cls: 'vhb-path', attr: { dir: 'auto' } });
     this.trustButton = this.bar.createEl('button', { cls: 'vhb-js' });
     this.trustButton.addEventListener('click', () => this.plugin.askTrust(!this.plugin.trusted));
+    this.lessonEditor = new LessonEditor(this);
     this.message = this.contentEl.createDiv({ cls: 'vhb-message', attr: { role: 'status' } });
     this.mount();
   }
@@ -358,6 +373,7 @@ class BrowserView extends FileView {
     this.goFile();
   }
   async onUnloadFile() {
+    this.lessonEditor?.interrupt();
     this.captureDesktopScroll();
   }
   async onClose() {
@@ -366,6 +382,7 @@ class BrowserView extends FileView {
     this.removeGuest();
   }
   removeGuest() {
+    this.lessonEditor?.interrupt();
     clearTimeout(this.timer);
     clearInterval(this.scrollPoll);
     this.scrollPoll = 0;
@@ -379,7 +396,7 @@ class BrowserView extends FileView {
   captureDesktopScroll() {
     const w = this.guest;
     const filePath = this.file?.path;
-    if (!w || !this.ready || !filePath || this.restoringScroll) return;
+    if (!w || !this.ready || !filePath || this.restoringScroll || this.lessonEditor?.session) return;
     if(this.plugin.trusted&&/^QA-\d{2,4}\.html$/.test(filePath)){
       const prefix='qa.lesson'+filePath.slice(3,-5)+'.v';
       w.executeJavaScript('Object.keys(localStorage).filter(k=>k.startsWith('+JSON.stringify(prefix)+')).map(k=>[k,localStorage.getItem(k)])')
@@ -388,11 +405,11 @@ class BrowserView extends FileView {
           for(const [k,v] of rows)if(k.startsWith(prefix))this.plugin.progress.answers(k,v,'desktop');
         }).catch(()=>{});
     }
-    w.executeJavaScript(
+    this.runLessonCode(
       '(()=>{const y=Math.round(window.scrollY||document.documentElement.scrollTop||0);const max=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);return {y,ratio:max>0?Math.min(1,Math.max(0,y/max)):0,vw:Math.round(window.innerWidth||0)}})()',
     )
       .then((pos) => {
-        if (pos && typeof pos.y === 'number' && this.file?.path === filePath) {
+        if (w === this.guest && pos && typeof pos.y === 'number' && this.file?.path === filePath) {
           // A restored position uses different pixel coordinates on each screen.
           // Never treat a stationary background tab as another reading event.
           const old = this.observedScroll;
@@ -406,9 +423,23 @@ class BrowserView extends FileView {
       })
       .catch(() => {});
   }
+  async runLessonCode(code) {
+    // The page's main world cannot run even a scroll read with JS off.
+    // Use the existing isolated viewer world, with no bridge to page scripts.
+    if (!this.ready || !this.guest || this.guest.getWebContentsId() !== this.guestId) throw Error();
+    const wc = remote.webContents.fromId(this.guestId);
+    return wc.executeJavaScriptInIsolatedWorld(1116, [{code}]);
+  }
   async restoreDesktopScroll() {
     const w = this.guest;
     const filePath = this.file?.path;
+    const resume = this.lessonReturn;
+    this.lessonReturn = null;
+    if (w && resume && resume.file === this.file && resume.pos) {
+      const data = JSON.stringify(resume.pos);
+      const code = '(' + returnToLesson + ')(' + data + ',' + (this.plugin.trusted === true) + ')';
+      try { await this.runLessonCode(code); return; } catch {}
+    }
     if (!w || !this.ready || !filePath || (this.tail && this.tail.includes('#'))) return;
     const saved = await this.plugin.getScrollPosition(filePath);
     if (!saved || (saved.y <= 0 && saved.ratio <= 0) || w !== this.guest || this.file?.path !== filePath) return;
@@ -417,10 +448,10 @@ class BrowserView extends FileView {
       '(()=>{const s=' +
       JSON.stringify({ y: saved.y, ratio: saved.ratio, vw: saved.vw }) +
       ';const max=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);const target=(s.vw&&Math.abs((window.innerWidth||0)-s.vw)<120)?s.y:Math.round((s.ratio||0)*max);if(target>0)window.scrollTo(0,target);})()';
-    w.executeJavaScript(applyCode).catch(() => {});
+    this.runLessonCode(applyCode).catch(() => {});
     setTimeout(() => {
       if (w === this.guest && this.file?.path === filePath) {
-        w.executeJavaScript(applyCode).catch(() => {});
+        this.runLessonCode(applyCode).catch(() => {});
       }
       this.restoringScroll = false;
     }, 200);
@@ -498,6 +529,7 @@ class BrowserView extends FileView {
       w.addEventListener(name, (e) => {
         if (w === this.guest) fn(e);
       });
+    registerDesktopConcept(this,w,on);
     w.className = 'vhb-page';
     w.setAttribute('partition', session.partition);
     // Forward target=_blank requests to our deny-only main process handler.
@@ -505,9 +537,12 @@ class BrowserView extends FileView {
     w.setAttribute('allowpopups', '');
     w.setAttribute(
       'webpreferences',
-      'sandbox=yes,contextIsolation=yes,webSecurity=yes,nodeIntegration=no,disableDialogs=yes,javascript=' +
+      'sandbox=yes,contextIsolation=yes,webSecurity=yes,nodeIntegration=no,disableDialogs=yes,defaultEncoding=UTF-8,javascript=' +
         (trusted ? 'yes' : 'no'),
     );
+    on('ipc-message', e => {
+      if (e.channel === 'vhb:edit-card') this.lessonEditor.openCard(e.args[0],e.args[1]);
+    });
     on('dom-ready', () => {
       clearTimeout(this.timer);
       try {
@@ -527,6 +562,7 @@ class BrowserView extends FileView {
     });
     on('did-start-navigation', (e) => {
       if (e.isMainFrame && !e.isInPlace && e.url !== 'about:blank') {
+        this.lessonEditor?.interrupt();
         this.report('Loading…');
         clearTimeout(this.timer);
         this.timer = setTimeout(
@@ -637,10 +673,12 @@ class ProgressHistory {
   }
 }
 
+/* CONCEPT_HOST */
 class VaultBrowser extends Plugin {
   async onload() {
     this.views = new Set();
     this.alive = true;
+    installConceptHost(this);
     this.progress = new ProgressHistory(this);
     this.positions = new DeviceState(this, 'scrollPositions');
     this.scrollPositions = this.positions.files;
@@ -829,6 +867,7 @@ class VaultBrowser extends Plugin {
   }
   onunload() {
     this.alive = false;
+    this.conceptDialog?.close();
     this.flushScrollPositions();
     if (mobile) return closeMobile(this);
     this.prompt?.close();
@@ -1144,8 +1183,9 @@ class MobileView extends FileView{
     button('Reload page and annotations','refresh-cw',()=>this.render());
     this.name=this.bar.createEl('bdi',{cls:'vhb-path',attr:{dir:'auto'}});
     this.js=button('JavaScript',null,()=>this.toggleScripts());
-    this.js.disabled=true;
     this.js.addClass('vhb-js');
+    this.lessonEditor = new LessonEditor(this);
+    this.js.disabled=true;
     this.msg=this.contentEl.createDiv({cls:'vhb-message',attr:{role:'status'}});
     this.report('Open an HTML file from the file list.');
   }
@@ -1153,9 +1193,10 @@ class MobileView extends FileView{
     this.msg.setText(s);this.msg.toggleClass('is-error',error);this.msg.hidden=!s;
   }
   async onLoadFile(file){this.load(file,this.nextTail||'',!!this.stepping)}
-  async onUnloadFile(){}
+  async onUnloadFile(){this.lessonEditor?.interrupt()}
   async onClose(){this.plugin.views.delete(this);this.disposeFrame()}
   disposeFrame(){
+    this.lessonEditor?.interrupt();
     this.setDiagram(false);
     clearTimeout(this.revealTimer);
     this.revealId++;
@@ -1230,7 +1271,7 @@ class MobileView extends FileView{
   }
   async restoreScroll(initial=false){
     const {frame,port,file}=this;
-    if(!file||!frame||!port)return;
+    if(!file||!frame||!port||this.lessonEditor?.session)return;
     const revealId=++this.revealId;
     frame.classList.add('vhb-restoring');
     clearTimeout(this.revealTimer);
@@ -1241,7 +1282,10 @@ class MobileView extends FileView{
     await Promise.resolve();
     if(revealId!==this.revealId||frame!==this.frame)return;
     frame.dispatchEvent(new CustomEvent('vhb-viewport-scroll',{detail:{y:0,start:true}}));
-    port.postMessage({kind:'restoreScroll',scrollPos,hash,revealId});
+    const resume=this.lessonReturn;
+    this.lessonReturn=null;
+    port.postMessage({kind:'restoreScroll',scrollPos,hash,revealId,
+      lesson:resume?.file===file?resume.pos:null,active:this.scriptPage?.active===true});
   }
   toggleScripts(){
     const page=this.scriptPage;
@@ -1325,6 +1369,9 @@ class MobileView extends FileView{
         const port=this.port=e.ports[0];
         port.onmessage=async({data})=>{
           if(!alive())return;
+          if(data?.kind==='htmlSnapshot'){this.lessonEditor.receiveTree?.(data.tree);return;}
+          if(data?.kind==='lessonPosition'){this.lessonEditor.receivePosition?.(data.pos);return;}
+          if(data?.kind==='editCard'){this.lessonEditor.openCard(data.card,data.top);return;}
           if(data?.kind==='diagram'&&page.active){this.setDiagram(data.open===true);return;}
           if(data?.kind==='restored'){this.reveal(data.revealId);return;}
           if(data?.kind==='viewportScroll'){
@@ -1337,7 +1384,9 @@ class MobileView extends FileView{
           try{
             let result;
             if(method==='load'||method==='save')result=await store(method,arg);
+            else if(method==='concept')result=await renderConcept(this,arg,alive,page);
             else if(method==='ready'){
+              signalConcept(this);
               clearTimeout(this.timeout);this.report('');
               this.restoreScroll(true);
             }

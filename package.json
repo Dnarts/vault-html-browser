@@ -1,9 +1,13 @@
 {
   "name": "vault-html-browser",
-  "version": "1.8.4",
+  "version": "1.10.2",
   "private": true,
   "scripts": {
     "build": "node build.cjs",
-    "test": "node --test test-state.cjs test-trust.cjs test-ink.cjs"
+    "test": "node --test test-state.cjs test-trust.cjs test-ink.cjs test-lesson.cjs test-html.cjs test-concept.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1",
+    "parse5": "7.3.0"
   }
 }

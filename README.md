@@ -1,6 +1,6 @@
 # Vault HTML Browser
 
-Open and read local `.html` / `.htm` files stored inside your vault with text highlights, strikethroughs, comments, reading position sync, and image previews on macOS Desktop and Mobile.
+Open local `.html` / `.htm` files and edit the text in place on macOS and mobile. The viewer also supports highlights, strikethroughs, comments, reading position sync and image previews.
 
 ## Features
 
@@ -9,6 +9,36 @@ Open and read local `.html` / `.htm` files stored inside your vault with text hi
 - **Reading position sync**: saves scroll position and viewport ratio per file in per-device state files so you can continue reading from the same spot across devices.
 - **Image preview & drag-and-drop**: inspect embedded local images and drag PNGs from HTML pages into Markdown notes (Desktop).
 - **Security**: strict Content Security Policy and vault-wide JavaScript permission on desktop and per-version approval for changed pages on mobile.
+
+## Editing local HTML and HTM
+
+Select **Edit** beside the JS switch. Click the displayed text, then **Save** or
+Cmd/Ctrl+S. Esc or **Отмена** discards the draft after confirmation. Text fragments
+separated by links and formatting can be edited individually. The viewer edits
+UTF-8 HTML directly, without reserializing the page. It checks for concurrent
+changes before saving. Only the text is editable. Layout, media and executable
+code stay in the source. The editing surface runs without page scripts.
+
+If an approved script generates a label, a dotted underline identifies it.
+These edits are stored in a non-executable HTML comment at the end of the file.
+Vault HTML Browser displays the replacement when the original text appears
+at the same location in the rendered document. Outside the plugin, the
+page's scripts still display their original output. Moving or changing a
+generated label can prevent a saved replacement from matching.
+
+## Editing interlinear lesson cards
+
+On a lesson containing numbered example cards, select **E** beside **HE** or **RU**
+to edit only that card. Select **Edit** beside the JS switch to edit several cards.
+The translation, Hebrew words and their individual readings become editable in place.
+Use **Save** (Cmd/Ctrl+S) to write the changed fields to the open HTML file, or **Отмена**
+(Esc) to discard. No JavaScript permission is required. The editor supports the
+structured translation/token/reading/word template, including em and strong emphasis.
+It cannot create or reorder tokens.
+
+Save checks that the source file is unchanged. If another editor changed the file,
+copy your pending corrections before reopening. Save before closing Obsidian.
+After saving on mobile, a changed file requires fresh permission to run its own scripts.
 
 ## Allow JavaScript on mobile
 
@@ -34,7 +64,7 @@ On desktop, the viewer writes its bundled helper modules to the plugin directory
 
 ## Build
 
-Run `npm run build` with Node.js 22 or later to generate `main.js` from `src/`. No dependencies are required. Check the output with `git diff --exit-code -- main.js`. The stylesheet ships unchanged.
+Use Node.js 22 or later. Run `npm ci`, then `npm run build` to generate `main.js` from `src/`. The build bundles parse5 with esbuild. The installed plugin does not require npm. Check the output with `git diff --exit-code -- main.js`. The stylesheet ships unchanged.
 
 ## Reading state across devices
 
@@ -55,3 +85,7 @@ This changes reading positions only. Annotation and course progress storage are 
 ### Syncing annotations
 
 Sync the entire highlights/ directory in the plugin folder. Use version 1.8.0 or later on all devices and restart Obsidian after updating. Each device writes one file per edited page. The viewer combines these files with existing legacy annotations and applies explicit deletions by ID. Keep the original files and the device files together. Concurrent edits of the same comment can produce two versions. Changes appear after the sync service transfers them and the viewer refreshes.
+
+## Actions for selected text
+
+When Draw SVG Concept 1.8.0 or later is enabled, the illustration button in the selection toolbar can create, replace and remove illustrations. With Dnarts Theme Control 1.3.0 and Agent Client enabled on desktop, **?** appears to the right of that button. It adds the selected text to the chat draft for review. This action does not call an image generator or send the message. The two integrations can be enabled independently.

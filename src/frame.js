@@ -2,7 +2,11 @@
   'use strict';
   document.currentScript.remove();
   const channel=new MessageChannel(), port=channel.port1;
+  /* LESSON_POSITION */
+  /* CARD_BUTTONS */
   parent.postMessage({vhbToken:opts.token},'*',[channel.port2]);
+  let onConceptStatus;
+  const sendPrivate=port.postMessage.bind(port);
   let seq=0,refresh,lastSavedPos=opts.scrollPos||null,suppressSaveUntil=0,wasCollapsed=false;
   function restoreTo(s,allowCancel){
     if(!s||!(s.y>0||s.ratio>0))return;
@@ -31,11 +35,20 @@
     return new Promise((resolve,reject)=>{
       const id=++seq;
       replies.set(id,{resolve,reject});
-      port.postMessage({id,method,arg});
+      sendPrivate({id,method,arg});
     });
   }
   port.onmessage=e=>{
     const {id,ok,result,kind}=e.data||{};
+    if(kind==='htmlSnapshot'){
+      port.postMessage({kind:'htmlSnapshot',tree:htmlSnapshot()});
+      return;
+    }
+    if(kind==='lessonPosition'){
+      port.postMessage({kind:'lessonPosition',pos:lessonPosition()});
+      return;
+    }
+    if(kind==='concept-availability'){onConceptStatus?.(e.data.enabled);return;}
     if(kind==='refresh'){refresh?.();return}
     if(kind==='closeDiagram'){diagram()?.close();return;}
     if(kind==='viewportInset'){
@@ -56,7 +69,9 @@
     }
     if(kind==='restoreScroll'){
       const {scrollPos,hash,revealId}=e.data;
-      if(!hash){
+      if(e.data.lesson){
+        returnToLesson(e.data.lesson,e.data.active);
+      }else if(!hash){
         if(scrollPos)lastSavedPos=scrollPos;
         restoreTo(lastSavedPos,true);
       }
@@ -111,6 +126,7 @@
   function link(e){
     if(!e.isTrusted||e.defaultPrevented||!(e.target instanceof Element))return;
     const a=e.composedPath().find(el=>el instanceof HTMLAnchorElement&&el.hasAttribute('href'));
+    if(e.target.closest('img[data-vhb-concept]'))return;
     const image=e.target.closest('img[data-vhb-img]');
     if(image&&!image.closest('button')&&!getSelection()?.toString()){
       e.preventDefault();fire('image',image.dataset.vhbImg);return;
@@ -145,6 +161,8 @@
     return click.call(this);
   };
   document.addEventListener('DOMContentLoaded',()=>{
+    applyLiveText();
+    installCardButtons((card,top)=>port.postMessage({kind:'editCard',card,top}));
     let diagramOpen=false;
     const updateDiagram=()=>{
       const open=!!diagram();
@@ -154,7 +172,7 @@
     };
     new MutationObserver(updateDiagram).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
     updateDiagram();
-    refresh=installInk({invoke:(_channel,verb,items)=>request(verb,items)});
+    refresh=installInk({conceptStatus:fn=>onConceptStatus=fn,invoke:(_channel,verb,items)=>request(verb,items)});
     if(page.hash){
       requestAnimationFrame(()=>jump(page.hash));
     }else if(lastSavedPos&&(lastSavedPos.y>0||lastSavedPos.ratio>0)){
@@ -226,6 +244,9 @@
     #yellow{color:#ffe36b}
     #strike svg{background:#f0eee5;border-radius:6px;color:#000;padding:1px}
     #comment{color:#91cdff}
+    #concept{color:#86e4be}
+    #concept svg[hidden],#concept[hidden]{display:none!important}
+    #concept.repeat{background:#86e4be1a}
     #erase{color:#ffd6c7}
     .note{width:min(360px,var(--vw));padding:12px;max-height:var(--vh);overflow:auto;overscroll-behavior:contain}
     header,footer{display:flex;align-items:center;gap:8px}
@@ -259,6 +280,10 @@
       </button>
       <button id="comment" title="Comment" aria-label="Comment">
         <svg viewBox="0 0 24 24"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 4zM7 9h10m-10 4h7"/></svg>
+      </button>
+      <button id="concept" title="Создать иллюстрацию" aria-label="Создать иллюстрацию" hidden>
+        <svg class="create" viewBox="0 0 24 24"><path d="M13 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M16 6h6m-3-3v6M3 18l5-5 4 4 4-5 5 5"/><circle cx="9" cy="8" r="1.6"/></svg>
+        <svg class="again" viewBox="0 0 24 24" hidden><path d="M3 11a9 9 0 0 1 15-6l3 3M21 3v5h-5M21 13a9 9 0 0 1-15 6l-3-3m0 5v-5h5"/></svg>
       </button>
     </div>
     <section class="note" role="dialog" aria-label="Comment" hidden>
@@ -355,6 +380,7 @@
     host.style.setProperty('top',top+'px','important');
     host.style.setProperty('visibility','visible','important');
   }
+  /* CONCEPT_UI */
   function show(range, event, action) {
     hide();
     operation = {...action,range:range.cloneRange()};
@@ -363,6 +389,7 @@
     $('#yellow').hidden=onlyErase || !!(visual && !visual.kind);
     $('#strike').hidden=onlyErase || visual?.kind==='strike';
     $('#comment').hidden=!!onlyErase;
+    conceptControls(operation);
     $('#comment').title=comment ? 'Open comment' : 'Add comment';
     $('#comment').setAttribute('aria-label',$('#comment').title);
     tip.hidden=true;
@@ -682,6 +709,7 @@
     const op=operation;
     if (!op || saving) return;
     if (tool==='cancel') {hide();return;}
+    if (tool==='concept') {await conceptAction(op);return;}
     if (tool==='comment') {openComment();return;}
     if (tool==='save' || tool==='delete' || tool==='delete-comment') {
       const note=text.value.trim();
